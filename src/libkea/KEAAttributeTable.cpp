@@ -301,12 +301,12 @@ namespace kealib{
         throw KEAATTException("Unimplemented");
     }
 
-    void KEAAttributeTable::setWKBFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *pBuffer)
+    void KEAAttributeTable::setWKBFields(size_t startfid, size_t len, size_t colIdx, const std::vector<std::vector<uint8_t>* > *pBuffer)
     {
         throw KEAATTException("Unimplemented");
     }
     
-    void KEAAttributeTable::setNeighbours(size_t startfid, size_t len, std::vector<std::vector<size_t>* > *neighbours)
+    void KEAAttributeTable::setNeighbours(size_t startfid, size_t len, const std::vector<std::vector<size_t>* > *neighbours)
     {
         throw KEAATTException("Unimplemented");
     }

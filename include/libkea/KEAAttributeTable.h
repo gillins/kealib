@@ -156,8 +156,8 @@ namespace kealib{
         virtual void setFloatFields(size_t startfid, size_t len, size_t colIdx, double *pfBuffer);
         virtual void setStringFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::string> *papszStrList);
         virtual void setDateTimeFields(size_t startfid, size_t len, size_t colIdx, const KEADateTime *pBuffer);
-        virtual void setWKBFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *pBuffer);
-        virtual void setNeighbours(size_t startfid, size_t len, std::vector<std::vector<size_t>* > *neighbours);
+        virtual void setWKBFields(size_t startfid, size_t len, size_t colIdx, const std::vector<std::vector<uint8_t>* > *pBuffer);
+        virtual void setNeighbours(size_t startfid, size_t len, const std::vector<std::vector<size_t>* > *neighbours);
         
         // get the whole feature
         virtual KEAATTFeature* getFeature(size_t fid) const;

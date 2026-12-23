@@ -181,6 +181,24 @@ namespace kealib{
         this->getDateTimeFields(fid, 1, colIdx, &dt);
         return dt;
     }
+
+    std::vector<uint8_t> KEAAttributeTableFile::getWKBField(size_t fid, size_t colIdx) const
+    {
+        if(fid >= numRows)
+        {
+            std::string message = std::string("Requested feature (") + sizet2Str(fid) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        if(colIdx >= numWKBFields)
+        {
+            std::string message = std::string("Requested WKB column (") + sizet2Str(colIdx) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        std::vector<std::vector<uint8_t>* > wkb;
+        this->getWKBFields(fid, 1, colIdx, &wkb);
+        return *wkb[0];
+    }
     
     // RFC40
     void KEAAttributeTableFile::getBoolFields(size_t startfid, size_t len, size_t colIdx, bool *pbBuffer) const
@@ -415,6 +433,43 @@ namespace kealib{
         }
     }
     
+    void KEAAttributeTableFile::getWKBFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *pBuffer) const
+    {
+        kealib::kea_lock lock(*this->m_mutex); 
+        if((startfid+len) > numRows)
+        {
+            std::string message = std::string("Requested feature (") + sizet2Str(startfid+len) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        if(colIdx >= numWKBFields)
+        {
+            std::string message = std::string("Requested string WKB (") + sizet2Str(colIdx) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+
+        try
+        {
+            auto wkbDataset = keaImg->getDataSet(bandPathBase + KEA_ATT_WKB_DATA);
+            readWKBs(wkbDataset, startfid, len, colIdx, pBuffer);
+        }
+        catch(const HighFive::Exception &e)
+        {
+            throw KEAATTException(e.what());
+        }
+        catch (const KEAATTException &e)
+        {
+            throw e;
+        }
+        catch (const KEAIOException &e)
+        {
+            throw KEAATTException(e.what());
+        }
+        catch(const std::exception &e)
+        {
+            throw KEAATTException(e.what());
+        }
+    }
     
     void KEAAttributeTableFile::getNeighbours(size_t startfid, size_t len, std::vector<std::vector<size_t>* > *neighbours) const
     {
@@ -527,6 +582,24 @@ namespace kealib{
             throw KEAATTException(message);
         }
         this->setDateTimeFields(fid, 1, colIdx, &value);
+    }
+    
+    void KEAAttributeTableFile::setWKBField(size_t fid, size_t colIdx, const std::vector<uint8_t> &value)
+    {
+        if(fid >= numRows)
+        {
+            std::string message = std::string("Requested feature (") + sizet2Str(fid) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        if(colIdx >= numWKBFields)
+        {
+            std::string message = std::string("Requested WKB column (") + sizet2Str(colIdx) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        std::vector<std::vector<uint8_t>* > wkb(1);
+        wkb[0]->assign(value.begin(), value.end());
+        this->setWKBFields(fid, 1, colIdx, &wkb);
     }
     
     // RFC40
@@ -768,8 +841,49 @@ namespace kealib{
             throw KEAIOException(e.what());
         }
     }
+
+    void KEAAttributeTableFile::setWKBFields(size_t startfid, size_t len, size_t colIdx, const std::vector<std::vector<uint8_t>* > *pBuffer)
+    {
+        kealib::kea_lock lock(*this->m_mutex); 
+        KEAStackPrintState printState;
+        if((startfid+len) > numRows)
+        {
+            std::string message = std::string("Requested feature (") + sizet2Str(startfid+len) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
         
-    void KEAAttributeTableFile::setNeighbours(size_t startfid, size_t len, std::vector<std::vector<size_t>* > *neighbours)
+        if(colIdx >= numWKBFields)
+        {
+            std::string message = std::string("Requested WKB column (") + sizet2Str(colIdx) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+
+        try
+        {
+            auto wkbDataset = keaImg->getDataSet(bandPathBase + KEA_ATT_WKB_DATA);
+
+            writeWKBs(wkbDataset, startfid, len, colIdx, pBuffer);        
+            keaImg->flush();
+        }
+        catch(const HighFive::Exception &e)
+        {
+            throw KEAIOException(e.what());
+        }
+        catch (const KEAATTException &e)
+        {
+            throw e;
+        }
+        catch (const KEAIOException &e)
+        {
+            throw e;
+        }
+        catch(const std::exception &e)
+        {
+            throw KEAIOException(e.what());
+        }
+    }
+        
+    void KEAAttributeTableFile::setNeighbours(size_t startfid, size_t len, const std::vector<std::vector<size_t>* > *neighbours)
     {
         try
         {
@@ -834,14 +948,13 @@ namespace kealib{
         }
         for( size_t i = 0; i < numWKBFields; i++)
         {
-            // TODO:
-            ///m_pFeature->wkb->at(i) = getWKBField(fid, i);
+            m_pFeature->wkbFields->at(i) = getWKBField(fid, i);
         }
     
         return m_pFeature;
     }
     
-    void KEAAttributeTableFile::updateSizeHeader(hsize_t nbools, hsize_t nints, hsize_t nfloats, hsize_t nstrings, hsize_t ndatetimes)
+    void KEAAttributeTableFile::updateSizeHeader(hsize_t nbools, hsize_t nints, hsize_t nfloats, hsize_t nstrings, hsize_t ndatetimes, hsize_t nwkbs)
     {
         try
         {
@@ -849,13 +962,14 @@ namespace kealib{
             KEAStackPrintState printState;
             // WRITE THE ATT SIZE USED TO THE FILE.
             
-            std::vector<uint64_t> attSize(6);
+            std::vector<uint64_t> attSize(7);
             attSize[0] = this->numRows;
             attSize[1] = nbools;
             attSize[2] = nints;
             attSize[3] = nfloats;
             attSize[4] = nstrings;
             attSize[5] = ndatetimes;
+            attSize[6] = nwkbs;
             auto attSizeDataset = keaImg->getDataSet(bandPathBase + KEA_ATT_SIZE_HEADER);
             attSizeDataset.write(attSize);
             
@@ -873,7 +987,7 @@ namespace kealib{
         kealib::kea_lock lock(*this->m_mutex); 
         KEAStackPrintState printState;
         // field already been inserted into this->fields by base class
-        updateSizeHeader(numBoolFields+1, numIntFields, numFloatFields, numStringFields, numDateTimeFields);
+        updateSizeHeader(numBoolFields+1, numIntFields, numFloatFields, numStringFields, numDateTimeFields, numWKBFields);
 
         int fill = val? 1:0;
 
@@ -886,7 +1000,7 @@ namespace kealib{
         kealib::kea_lock lock(*this->m_mutex); 
         KEAStackPrintState printState;
         // field already been inserted into this->fields by base class
-        updateSizeHeader(numBoolFields, numIntFields+1, numFloatFields, numStringFields, numDateTimeFields);
+        updateSizeHeader(numBoolFields, numIntFields+1, numFloatFields, numStringFields, numDateTimeFields, numWKBFields);
 
         addAttField(field, bandPathBase + KEA_ATT_INT_FIELDS_HEADER, bandPathBase + KEA_ATT_INT_DATA, 
              numIntFields + 1, HighFive::AtomicType<int64_t>(), H5T_NATIVE_INT64, &val);        
@@ -897,7 +1011,7 @@ namespace kealib{
         kealib::kea_lock lock(*this->m_mutex); 
         KEAStackPrintState printState;
         // field already been inserted into this->fields by base class
-        updateSizeHeader(numBoolFields, numIntFields, numFloatFields+1, numStringFields, numDateTimeFields);
+        updateSizeHeader(numBoolFields, numIntFields, numFloatFields+1, numStringFields, numDateTimeFields, numWKBFields);
 
         addAttField(field, bandPathBase + KEA_ATT_FLOAT_FIELDS_HEADER, bandPathBase + KEA_ATT_FLOAT_DATA, 
              numFloatFields + 1, HighFive::AtomicType<double>(), H5T_NATIVE_FLOAT, &val);        
@@ -908,7 +1022,7 @@ namespace kealib{
         kealib::kea_lock lock(*this->m_mutex); 
         KEAStackPrintState printState;
         // field already been inserted into this->fields by base class
-        updateSizeHeader(numBoolFields, numIntFields, numFloatFields, numStringFields + 1, numDateTimeFields);
+        updateSizeHeader(numBoolFields, numIntFields, numFloatFields, numStringFields + 1, numDateTimeFields, numWKBFields);
         
         auto strTypeMem = this->createKeaStringCompType();
 
@@ -924,12 +1038,39 @@ namespace kealib{
         kealib::kea_lock lock(*this->m_mutex); 
         KEAStackPrintState printState;
         // field already been inserted into this->fields by base class
-        updateSizeHeader(numBoolFields, numIntFields, numFloatFields, numStringFields, numDateTimeFields + 1);
+        updateSizeHeader(numBoolFields, numIntFields, numFloatFields, numStringFields, numDateTimeFields + 1, numWKBFields);
         
         auto strTypeDateTime = this->createKeaDateTimeCompType();
 
         addAttField(field, bandPathBase + KEA_ATT_DATETIME_FIELDS_HEADER, bandPathBase + KEA_ATT_DATETIME_DATA, 
              numDateTimeFields + 1, strTypeDateTime, strTypeDateTime.getId(), &val);        
+    }
+
+    void KEAAttributeTableFile::addAttWKBField(KEAATTField field, const std::vector<uint8_t> &val)
+    {
+        kealib::kea_lock lock(*this->m_mutex); 
+        KEAStackPrintState printState;
+        // field already been inserted into this->fields by base class
+        updateSizeHeader(numBoolFields, numIntFields, numFloatFields, numStringFields, numDateTimeFields, numWKBFields + 1);
+     
+        // call addAttField, but don't create dataset...
+        auto wkb_dataset_name = bandPathBase + KEA_ATT_WKB_DATA;
+        addAttField(field, bandPathBase + KEA_ATT_WKB_FIELDS_HEADER, wkb_dataset_name, 
+             numWKBFields + 1, HighFive::DataType(), 0, nullptr);        
+        if( !keaImg->exist(wkb_dataset_name))
+        {
+            createWKBsDataset(keaImg, wkb_dataset_name, deflate);
+        }
+        else
+        { 
+            // resize
+            auto dataset = keaImg->getDataSet(wkb_dataset_name);
+                    
+            std::vector<size_t> extendDatasetTo(2);
+            extendDatasetTo[1] = this->numRows;
+            extendDatasetTo[1] = numWKBFields + 1;
+            dataset.resize(extendDatasetTo);        
+        }
     }
     
     void KEAAttributeTableFile::addAttField(KEAATTField field, const std::string &headerPath, const std::string &dataPath, 
@@ -997,44 +1138,46 @@ namespace kealib{
         }
         delete[] newfields;
 
-        try
+        if( !data_type.empty() )
         {
-            if( !keaImg->exist(dataPath))
+            try
             {
-                std::vector<size_t> dims = {this->numRows, nfields};
-                std::vector<size_t> maxdims = {HighFive::DataSpace::UNLIMITED, HighFive::DataSpace::UNLIMITED};
-                HighFive::DataSpace dataSpace = HighFive::DataSpace(dims, maxdims);
-                
-                HighFive::DataSetCreateProps creationDataDSPList;
-                creationDataDSPList.add(HighFive::Chunking(chunkSize, 1));
-                creationDataDSPList.add(HighFive::Shuffle());
-                creationDataDSPList.add(HighFive::Deflate(deflate));
-                if( H5Pset_fill_value(creationDataDSPList.getId(), fill_type, fill_value) < 0 )
+                if( !keaImg->exist(dataPath))
                 {
-    				H5Eprint(H5E_DEFAULT, stderr);
-    				throw KEAIOException("Error in H5Pset_fill_value");
+                    std::vector<size_t> dims = {this->numRows, nfields};
+                    std::vector<size_t> maxdims = {HighFive::DataSpace::UNLIMITED, HighFive::DataSpace::UNLIMITED};
+                    HighFive::DataSpace dataSpace = HighFive::DataSpace(dims, maxdims);
+                    
+                    HighFive::DataSetCreateProps creationDataDSPList;
+                    creationDataDSPList.add(HighFive::Chunking(chunkSize, 1));
+                    creationDataDSPList.add(HighFive::Shuffle());
+                    creationDataDSPList.add(HighFive::Deflate(deflate));
+                    if( H5Pset_fill_value(creationDataDSPList.getId(), fill_type, fill_value) < 0 )
+                    {
+        				H5Eprint(H5E_DEFAULT, stderr);
+        				throw KEAIOException("Error in H5Pset_fill_value");
+                    }
+                    
+                    this->keaImg->createDataSet(dataPath, 
+                        dataSpace, data_type, creationDataDSPList);                
                 }
-                
-                this->keaImg->createDataSet(dataPath, 
-                    dataSpace, data_type, creationDataDSPList);                
+                else
+                {
+            
+                    auto dataset = keaImg->getDataSet(dataPath);
+                    
+                    std::vector<size_t> extendDatasetTo(2);
+                    extendDatasetTo[0] = this->numRows;
+                    extendDatasetTo[1] = nfields;
+                    dataset.resize(extendDatasetTo);
+                    // Not possible to reset the fill value so only first column's fill_value does anything...
+                }            
             }
-            else
+            catch(const HighFive::Exception &e)
             {
-        
-                auto dataset = keaImg->getDataSet(dataPath);
-                
-                std::vector<size_t> extendDatasetTo(2);
-                extendDatasetTo[0] = this->numRows;
-                extendDatasetTo[1] = nfields;
-                dataset.resize(extendDatasetTo);
-                // Not possible to reset the fill value so only first column's fill_value does anything...
-            }            
+                throw KEAIOException(e.what());
+            }
         }
-        catch(const HighFive::Exception &e)
-        {
-            throw KEAIOException(e.what());
-        }
-
         keaImg->flush();
     }
 
@@ -1047,7 +1190,7 @@ namespace kealib{
             KEAStackPrintState printState;
             // update header
             numRows += numRowsIn;
-            updateSizeHeader(numBoolFields, numIntFields, numFloatFields, numStringFields, numDateTimeFields);
+            updateSizeHeader(numBoolFields, numIntFields, numFloatFields, numStringFields, numDateTimeFields, numWKBFields);
             
             // extend the various data tables if they exist
             std::vector<size_t> extendDatasetTo = {this->numRows, 0};

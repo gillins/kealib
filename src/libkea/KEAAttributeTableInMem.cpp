@@ -553,7 +553,7 @@ namespace kealib{
         }
     }
 
-    void KEAAttributeTableInMem::setWKBFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *pBuffer)
+    void KEAAttributeTableInMem::setWKBFields(size_t startfid, size_t len, size_t colIdx, const std::vector<std::vector<uint8_t>* > *pBuffer)
     {
         kealib::kea_lock lock(*this->m_mutex); 
         if((startfid+len) > attRows->size())
@@ -574,7 +574,7 @@ namespace kealib{
         }
     }
     
-    void KEAAttributeTableInMem::setNeighbours(size_t startfid, size_t len, std::vector<std::vector<size_t>* > *neighbours)
+    void KEAAttributeTableInMem::setNeighbours(size_t startfid, size_t len, const std::vector<std::vector<size_t>* > *neighbours)
     {
         if((startfid+len) >= attRows->size())
         {
