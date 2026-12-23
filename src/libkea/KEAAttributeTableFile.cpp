@@ -49,6 +49,7 @@ namespace kealib{
         numFloatFields = pBaseAtt->getNumFloatFields();
         numStringFields = pBaseAtt->getNumStringFields();
         numDateTimeFields = pBaseAtt->getNumDateTimeFields();
+        numWKBFields = pBaseAtt->getNumWKBFields();
         bandPathBase = pBaseAtt->getBandPathBase();
         chunkSize = pBaseAtt->getChunkSize();
         deflate = deflateIn;

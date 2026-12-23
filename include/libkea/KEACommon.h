@@ -95,12 +95,14 @@ namespace kealib{
     static const std::string KEA_ATT_FLOAT_DATA( "/ATT/DATA/FLOAT" );
     static const std::string KEA_ATT_STRING_DATA( "/ATT/DATA/STRING" );
     static const std::string KEA_ATT_DATETIME_DATA( "/ATT/DATA/DATETIME" );
+    static const std::string KEA_ATT_WKB_DATA( "/ATT/DATA/WKB" );
     static const std::string KEA_ATT_NEIGHBOURS_DATA( "/ATT/NEIGHBOURS/NEIGHBOURS" );
     static const std::string KEA_ATT_BOOL_FIELDS_HEADER( "/ATT/HEADER/BOOL_FIELDS" );
     static const std::string KEA_ATT_INT_FIELDS_HEADER( "/ATT/HEADER/INT_FIELDS" );
     static const std::string KEA_ATT_FLOAT_FIELDS_HEADER( "/ATT/HEADER/FLOAT_FIELDS" );
     static const std::string KEA_ATT_STRING_FIELDS_HEADER( "/ATT/HEADER/STRING_FIELDS" );
     static const std::string KEA_ATT_DATETIME_FIELDS_HEADER( "/ATT/HEADER/DATETIME_FIELDS" );
+    static const std::string KEA_ATT_WKB_FIELDS_HEADER( "/ATT/HEADER/WKB_FIELDS" );
     static const std::string KEA_ATT_SIZE_HEADER( "/ATT/HEADER/SIZE" );
     static const std::string KEA_ATT_CHUNKSIZE_HEADER( "/ATT/HEADER/CHUNKSIZE" );
     
@@ -120,6 +122,8 @@ namespace kealib{
     static const std::string KEA_ATT_TIMEZONEHOURBY4_FIELD( "TIMEZONEHOURBY4" );
     
     static const int8_t KEA_ATT_NULLTIMEZONE( -127 );
+
+    static const std::string KEA_ATT_WKB_FIELD( "WKB" );
     
     static const std::string KEA_BANDNAME_OVERVIEWS( "/OVERVIEWS" );
     static const std::string KEA_OVERVIEWSNAME_OVERVIEW( "/OVERVIEWS/OVERVIEW" );

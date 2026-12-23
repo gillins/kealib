@@ -160,10 +160,9 @@ namespace kealib{
         return value;
     }
 
-    uint8_t* KEAAttributeTable::getWKBField(size_t fid, const std::string &name, size_t &nWKBSize) const
+    std::vector<uint8_t> KEAAttributeTable::getWKBField(size_t fid, const std::string &name) const
     {
-        uint8_t *value = nullptr;
-        nWKBSize = 0;
+        std::vector<uint8_t> value;
         try
         {
             KEAATTField field = this->getField(name);
@@ -173,7 +172,7 @@ namespace kealib{
                 throw KEAATTException(message);
             }
             
-            value = this->getWKBField(fid, field.idx, nWKBSize);
+            value = this->getWKBField(fid, field.idx);
         }
         catch (const KEAATTException &e)
         {
@@ -207,7 +206,7 @@ namespace kealib{
         throw KEAATTException("Unimplemented");
     }
 
-    uint8_t* KEAAttributeTable::getWKBField(size_t fid, size_t colIdx, size_t &nWKBSize) const
+    std::vector<uint8_t> KEAAttributeTable::getWKBField(size_t fid, size_t colIdx) const
     {
         throw KEAATTException("Unimplemented");
     }
@@ -237,7 +236,7 @@ namespace kealib{
         throw KEAATTException("Unimplemented");
     }
 
-    void KEAAttributeTable::getWKBFields(size_t startfid, size_t len, size_t colIdx, uint8_t **ppabyWKB, size_t *pnWKBSize) const
+    void KEAAttributeTable::getWKBFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *pBuffer) const
     {
         throw KEAATTException("Unimplemented");
     }
@@ -272,7 +271,7 @@ namespace kealib{
         throw KEAATTException("Unimplemented");
     }
 
-    void KEAAttributeTable::setWKBField(size_t fid, size_t colIdx, uint8_t *wkb, size_t wkbsize)
+    void KEAAttributeTable::setWKBField(size_t fid, size_t colIdx, const std::vector<uint8_t> &value)
     {
         throw KEAATTException("Unimplemented");
     }
@@ -302,7 +301,7 @@ namespace kealib{
         throw KEAATTException("Unimplemented");
     }
 
-    void KEAAttributeTable::setWKBFields(size_t startfid, size_t len, size_t colIdx, uint8_t **ppabyWKB, size_t *pnWKBSize)
+    void KEAAttributeTable::setWKBFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *pBuffer)
     {
         throw KEAATTException("Unimplemented");
     }
@@ -620,7 +619,7 @@ namespace kealib{
         }
     }
     
-    void KEAAttributeTable::addAttWKBField(const std::string &name, uint8_t *pData, size_t wkbsize, const std::string &usage)
+    void KEAAttributeTable::addAttWKBField(const std::string &name, std::vector<uint8_t> &val, const std::string &usage)
     {
         throw KEAATTException("Unimplemented");
     }
@@ -675,8 +674,8 @@ namespace kealib{
             else if(inField->dataType == kea_att_wkb)
             {
                 inField->idx = numWKBFields;
-                // TODO: init value ok?
-                this->addAttWKBField(inField->name, nullptr, 0, inField->usage);
+                std::vector<uint8_t> val;                
+                this->addAttWKBField(inField->name, val, inField->usage);
             }
             else
             {
@@ -719,6 +718,11 @@ namespace kealib{
         {
             feat->datetimeFields->push_back(dt);
         }
+        std::vector<uint8_t> wkb;
+        for(size_t i = 0; i < this->numWKBFields; ++i)
+        {
+            feat->wkbFields->push_back(wkb);
+        }
         feat->neighbours = new std::vector<size_t>();
         feat->fid = 0;
         
@@ -732,6 +736,7 @@ namespace kealib{
         delete feat->floatFields;
         delete feat->strFields;
         delete feat->datetimeFields;
+        delete feat->wkbFields;
         delete feat->neighbours;
         delete feat;
     }
@@ -780,7 +785,8 @@ namespace kealib{
                 }
                 else if((*iterField).dataType == kea_att_wkb)
                 {
-                    pTo->addAttWKBField((*iterField).name, nullptr, 0, (*iterField).usage);
+                    std::vector<uint8_t> val;
+                    pTo->addAttWKBField((*iterField).name, val, (*iterField).usage);
                 }
             }
             
@@ -805,6 +811,7 @@ namespace kealib{
                 floatVals = new double[pTo->chunkSize];
             }
             std::vector<std::string> stringVals;
+            std::vector<std::vector<uint8_t>* > wkbVals;
             KEADateTime *datetimeVals = nullptr;
             if(pFrom->getNumDateTimeFields() > 0)
             {
@@ -843,6 +850,11 @@ namespace kealib{
                     {
                         pFrom->getDateTimeFields(rowOff, pTo->chunkSize, f, datetimeVals);
                         pTo->setDateTimeFields(rowOff, pTo->chunkSize, f, datetimeVals);
+                    }
+                    for( size_t f = 0; f < pFrom->getNumWKBFields(); f++ )
+                    {
+                        pFrom->getWKBFields(rowOff, pTo->chunkSize, f, &wkbVals);
+                        pTo->setWKBFields(rowOff, pTo->chunkSize, f, &wkbVals);
                     }
                     
                     // try neighbours the first time
@@ -889,6 +901,11 @@ namespace kealib{
                 {
                     pFrom->getDateTimeFields(rowOff, remainRows, f, datetimeVals);
                     pTo->setDateTimeFields(rowOff, remainRows, f, datetimeVals);
+                }
+                for( size_t f = 0; f < pFrom->getNumWKBFields(); f++ )
+                {
+                    pFrom->getWKBFields(rowOff, remainRows, f, &wkbVals);
+                    pTo->setWKBFields(rowOff, remainRows, f, &wkbVals);
                 }
                 if(hasNeighbours)
                 {
@@ -952,6 +969,7 @@ namespace kealib{
         std::cout << "Number of Float Fields: " << this->numFloatFields << std::endl;
         std::cout << "Number of String Fields: " << this->numStringFields << std::endl;
         std::cout << "Number of DateTime Fields: " << this->numDateTimeFields << std::endl;
+        std::cout << "Number of WKB Fields: " << this->numWKBFields << std::endl;
         
         std::cout << "Fields:\n";
         for(auto iterField = fields->begin(); iterField != fields->end(); ++iterField)
@@ -1044,7 +1062,7 @@ namespace kealib{
             throw kealib::KEAIOException(e.what());
         }
     }
-
+    
     KEAAttributeTable* KEAAttributeTable::createKeaAtt(HighFive::File *keaImg, const std::shared_ptr<kealib::kea_mutex>& mutex, unsigned int band, unsigned int chunkSizeIn)
     {
         // Create instance of class to populate and return.
@@ -1355,6 +1373,59 @@ namespace kealib{
                     throw KEAIOException(e.what());
                 }
             }
+
+            // READ WKB HEADERS
+            // if they exist - cope with older kea format where they aren't there
+            pAtt->numWKBFields = 0;
+            if((attSize.size() > 6) && (attSize[6] > 0))
+            {
+                pAtt->numWKBFields = attSize[6];
+                try
+                {
+                    auto wkbFieldsDataset = keaImg->getDataSet( bandPathBase + KEA_ATT_WKB_FIELDS_HEADER );
+                    KEAAttributeIdx *inFields = new KEAAttributeIdx[pAtt->numWKBFields];
+                    wkbFieldsDataset.read_raw(inFields);
+                    
+                    KEAATTField field;
+                    for(unsigned int i = 0; i < pAtt->numWKBFields; ++i)
+                    {
+                        field = KEAATTField();
+                        field.name = std::string(inFields[i].name);
+                        free(inFields[i].name);
+                        field.dataType = kea_att_wkb;
+                        field.idx = inFields[i].idx;
+                        field.usage = std::string(inFields[i].usage);
+                        free(inFields[i].usage);
+                        field.colNum = inFields[i].colNum;
+                        
+                        if(firstColNum)
+                        {
+                            // TODO: can this be made clearer?
+                            if(field.colNum == 0)
+                            {
+                                pAtt->numOfCols = 1;
+                            }
+                            else
+                            {
+                                pAtt->numOfCols = field.colNum + 1;
+                            }
+                            firstColNum = false;
+                        }
+                        else if(field.colNum >= pAtt->numOfCols)
+                        {
+                            pAtt->numOfCols = field.colNum + 1;
+                        }
+                        
+                        pAtt->fields->insert(std::pair<std::string, KEAATTField>(field.name, field));
+                    }
+                    
+                    delete[] inFields;
+                }
+                catch( const HighFive::Exception &e )
+                {
+                    throw KEAIOException(e.what());
+                }
+            }
         }
         catch(const HighFive::Exception &e)
         {
@@ -1400,7 +1471,7 @@ namespace kealib{
     {
         throw KEAATTException("Unimplemented");
     }
-    void KEAAttributeTable::addAttWKBField(KEAATTField field, uint8_t *pData, size_t wkbsize)
+    void KEAAttributeTable::addAttWKBField(KEAATTField field, const std::vector<uint8_t> &val)
     {
         throw KEAATTException("Unimplemented");
     }
@@ -1590,6 +1661,185 @@ namespace kealib{
         H5Sclose(memspace_id);
     }
 
+    // helper for variable length structures - HighFive doesn't currently support
+    void KEAAttributeTable::readWKBs(const HighFive::DataSet &dataset, size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *wkbs) const
+    {
+    
+        if(!wkbs->empty())
+        {
+            for(auto iter = wkbs->begin(); iter != wkbs->end(); ++iter)
+            {
+                delete *iter;
+            }
+            wkbs->clear();
+        }
+        wkbs->reserve(len);
+    
+        hid_t mem_vlen_type = H5Tvlen_create(H5T_NATIVE_UINT8);
+        if( mem_vlen_type == H5I_INVALID_HID)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Tcreate");
+        } 
+
+        hid_t dataspace_id = H5Dget_space(dataset.getId());
+        if( dataspace_id == H5I_INVALID_HID)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Tcreate");
+        }
+        hsize_t wkbsOffset[2];
+        wkbsOffset[0] = colIdx;
+        wkbsOffset[1] = startfid;
+        hsize_t wkbsCount[2];
+        wkbsCount[0] = 1;
+        wkbsCount[1] = len;
+        if( H5Sselect_hyperslab(dataspace_id, H5S_SELECT_SET, wkbsOffset, nullptr, wkbsCount, nullptr) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Sselect_hyperslab");
+        }
+        
+        hsize_t wkbsDimsRead[1];
+        wkbsDimsRead[0] = len;
+        hid_t memspace_id = H5Screate_simple(1, wkbsDimsRead, nullptr);
+        if( memspace_id == H5I_INVALID_HID)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Screate_simple");
+        }
+
+        hsize_t wkbsOffset_out[1];
+        wkbsOffset_out[0] = 0;
+        hsize_t wkbsCount_out[1];
+        wkbsCount_out[0] = len;
+
+        if( H5Sselect_hyperslab(memspace_id, H5S_SELECT_SET, wkbsOffset_out, nullptr, wkbsCount_out, nullptr) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Sselect_hyperslab");
+        }
+        
+        hvl_t *wkbVals = (hvl_t *)malloc(len * sizeof(hvl_t));
+        if( H5Dread(dataset.getId(), mem_vlen_type, memspace_id, dataspace_id, H5P_DEFAULT, wkbVals) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Dread");
+        }
+
+        for(size_t i = 0; i < len; ++i)
+        {
+            wkbs->push_back(new std::vector<uint8_t>());
+            if(wkbVals[i].len > 0)
+            {
+                wkbs->back()->reserve(wkbVals[i].len);
+                for(hsize_t n = 0; n < wkbVals[i].len; ++n)
+                {
+                    wkbs->back()->push_back(((uint8_t*)wkbVals[i].p)[n]);
+                }
+            }
+        }
+        
+        if( H5Dvlen_reclaim(mem_vlen_type, memspace_id, H5P_DEFAULT, wkbVals) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Dvlen_reclaim");
+        }
+        free(wkbVals);
+        H5Tclose(mem_vlen_type);
+        H5Sclose(dataspace_id);
+        H5Sclose(memspace_id);
+    }
+    
+    // helper for variable length structures - HighFive doesn't currently support
+    void KEAAttributeTable::writeWKBs(const HighFive::DataSet &dataset, size_t startfid, size_t len, size_t colIdx, const std::vector<std::vector<uint8_t>* > *wkbs)
+    {
+        hid_t mem_vlen_type = H5Tvlen_create(H5T_NATIVE_UINT8);
+        if( mem_vlen_type == H5I_INVALID_HID)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Tcreate");
+        } 
+
+        hid_t dataspace_id = H5Dget_space(dataset.getId());
+        if( dataspace_id == H5I_INVALID_HID)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Tcreate");
+        }
+        hsize_t wkbOffset[2];
+        wkbOffset[0] = colIdx;
+        wkbOffset[1] = startfid;
+        hsize_t wkbCount[2];
+        wkbCount[0] = 1;
+        wkbCount[1] = len;
+        if( H5Sselect_hyperslab(dataspace_id, H5S_SELECT_SET, wkbOffset, nullptr, wkbCount, nullptr) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Sselect_hyperslab");
+        }
+
+        hsize_t wkbOffset_in[1];
+        wkbOffset_in[0] = 0;
+        hsize_t wkbCount_in[1];
+        wkbCount_in[0] = len;
+        
+        hsize_t wkbDimsRead[1];
+        wkbDimsRead[0] = len;
+        hid_t memspace_id = H5Screate_simple(1, wkbDimsRead, nullptr);
+        if( memspace_id == H5I_INVALID_HID)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Screate_simple");
+        }
+
+        if( H5Sselect_hyperslab(memspace_id, H5S_SELECT_SET, wkbOffset_in, nullptr, wkbCount_in, nullptr) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Sselect_hyperslab");
+        }
+
+        // copy the wkbs into HDF5 structure
+        hvl_t *wkbVals = (hvl_t *)malloc(len * sizeof(hvl_t));
+        size_t i = 0;
+        for(auto iterClumps = wkbs->begin(); iterClumps != wkbs->end(); ++iterClumps)
+        {
+            wkbVals[i].len = 0;
+            wkbVals[i].p = nullptr;
+            if((*iterClumps)->size() > 0)
+            {
+                wkbVals[i].len = (*iterClumps)->size();
+                wkbVals[i].p = new uint8_t[(*iterClumps)->size()];
+                for(unsigned int k = 0; k < (*iterClumps)->size(); ++k)
+                {
+                    ((uint8_t*)wkbVals[i].p)[k] = (*iterClumps)->at(k);
+                }
+            }
+            
+            ++i;
+        }
+        
+        if( H5Dwrite(dataset.getId(), mem_vlen_type, memspace_id, dataspace_id, H5P_DEFAULT, wkbVals) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Dwrite");
+        }
+        
+        for(size_t i = 0; i < len; ++i)
+        {
+            if(wkbVals[i].len > 0)
+            {
+                wkbVals[i].len = 0;
+                delete[] ((uint8_t*)wkbVals[i].p);
+            }
+        }
+
+        free(wkbVals);
+        H5Tclose(mem_vlen_type);
+        H5Sclose(dataspace_id);
+        H5Sclose(memspace_id);
+    }
+
     // workaround for HighFive::DataSet(hid_t) constructor being protected
     class KEAHighFiveDataset : public HighFive::DataSet
     {
@@ -1651,6 +1901,79 @@ namespace kealib{
         neighboursDataFillVal[0].p = nullptr;
         neighboursDataFillVal[0].len = 0;
         if( H5Pset_fill_value(plist_id, mem_vlen_type, &neighboursDataFillVal) < 0)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Pset_fill_value");
+        }
+        
+        hid_t dataset_id = H5Dcreate1(keaImg->getId(), datasetname.c_str(), mem_vlen_type, memspace_id, plist_id);
+        if( dataset_id == H5I_INVALID_HID )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Dcreate1");
+        }
+        
+        H5Tclose(mem_vlen_type);
+        H5Sclose(memspace_id);
+        H5Pclose(plist_id);
+        
+        return KEAHighFiveDataset(dataset_id);
+    }
+
+    // helper for variable length structures - HighFive doesn't currently support
+    HighFive::DataSet KEAAttributeTable::createWKBsDataset(HighFive::File *keaImg, const std::string &datasetname, unsigned int deflate)
+    {
+        // note: 2D as there can be multiple WKB columns
+        hsize_t initDimsWKBsDS[2];
+        initDimsWKBsDS[0] = 0; 
+        initDimsWKBsDS[1] = this->getSize();
+        hsize_t maxDimsWKBsDS[2];
+        maxDimsWKBsDS[0] = H5S_UNLIMITED;
+        maxDimsWKBsDS[1] = H5S_UNLIMITED;
+        
+        hsize_t dimsWKBsChunk[2];
+        dimsWKBsChunk[0] = chunkSize;
+        dimsWKBsChunk[1] = chunkSize;
+        
+        hid_t mem_vlen_type = H5Tvlen_create(H5T_NATIVE_UINT8);
+        if( mem_vlen_type == H5I_INVALID_HID)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Tcreate");
+        }
+        
+        hid_t memspace_id = H5Screate_simple(2, initDimsWKBsDS, maxDimsWKBsDS);
+        if( memspace_id == H5I_INVALID_HID)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Screate_simple");
+        }
+        
+        hid_t plist_id = H5Pcreate(H5P_DATASET_CREATE);
+        if( plist_id == H5I_INVALID_HID )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Pcreate");
+        }
+        if( H5Pset_chunk(plist_id, 1, dimsWKBsChunk) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Pset_chunk");
+        }
+        if( H5Pset_shuffle(plist_id) < 0 )
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Pset_shuffle");
+        }
+        if( H5Pset_deflate(plist_id, deflate) < 0)
+        {
+    		H5Eprint(H5E_DEFAULT, stderr);
+        	throw KEAIOException("Error in H5Pset_deflate");
+        }
+        hvl_t wkbsDataFillVal[1];
+        wkbsDataFillVal[0].p = nullptr;
+        wkbsDataFillVal[0].len = 0;
+        if( H5Pset_fill_value(plist_id, mem_vlen_type, &wkbsDataFillVal) < 0)
         {
     		H5Eprint(H5E_DEFAULT, stderr);
         	throw KEAIOException("Error in H5Pset_fill_value");

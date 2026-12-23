@@ -45,6 +45,7 @@ namespace kealib{
         numFloatFields = pBaseAtt->getNumFloatFields();
         numStringFields = pBaseAtt->getNumStringFields();
         numDateTimeFields = pBaseAtt->getNumDateTimeFields();
+        numWKBFields = pBaseAtt->getNumWKBFields();
         bandPathBase = pBaseAtt->getBandPathBase();
         chunkSize = pBaseAtt->getChunkSize();
         for(size_t i = 0; i < pBaseAtt->getMaxGlobalColIdx(); i++)
@@ -144,6 +145,24 @@ namespace kealib{
         }
         
         return attRows->at(fid)->datetimeFields->at(colIdx);
+    }
+
+    std::vector<uint8_t> KEAAttributeTableInMem::getWKBField(size_t fid, size_t colIdx) const
+    {
+        kealib::kea_lock lock(*this->m_mutex); 
+        if(fid >= attRows->size())
+        {
+            std::string message = std::string("Requested feature (") + sizet2Str(fid) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        if(colIdx >= attRows->at(fid)->wkbFields->size())
+        {
+            std::string message = std::string("Requested WKB column (") + sizet2Str(colIdx) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        return attRows->at(fid)->wkbFields->at(colIdx);
     }
     
     // RFC40
@@ -251,6 +270,40 @@ namespace kealib{
         for(size_t n = 0; n < len; n++)
         {
             pBuffer[n] = attRows->at(n+startfid)->datetimeFields->at(colIdx);
+        }
+    }
+
+    void KEAAttributeTableInMem::getWKBFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *pBuffer) const
+    {
+        kealib::kea_lock lock(*this->m_mutex); 
+        if((startfid+len) > attRows->size())
+        {
+            std::string message = std::string("Requested feature (") + sizet2Str(startfid+len) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        if(colIdx >= attRows->at(startfid)->wkbFields->size())
+        {
+            std::string message = std::string("Requested string WKB (") + sizet2Str(colIdx) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+
+        if(!pBuffer->empty())
+        {
+            for(auto iter = pBuffer->begin(); iter != pBuffer->end(); ++iter)
+            {
+                delete *iter;
+            }
+            pBuffer->clear();
+        }
+        pBuffer->reserve(len);
+        
+        for( size_t n = 0; n < len; n++)
+        {
+            auto row = attRows->at(n+startfid);
+            auto wkb = new std::vector<uint8_t>;
+            wkb->assign(row->wkbFields->at(colIdx).begin(), row->wkbFields->at(colIdx).end());
+            pBuffer->push_back(wkb);
         }
     }
     
@@ -371,6 +424,24 @@ namespace kealib{
         attRows->at(fid)->datetimeFields->at(colIdx) = value;
     }
 
+    void KEAAttributeTableInMem::setWKBField(size_t fid, size_t colIdx, const std::vector<uint8_t> &value)
+    {
+        kealib::kea_lock lock(*this->m_mutex); 
+        if(fid >= attRows->size())
+        {
+            std::string message = std::string("Requested feature (") + sizet2Str(fid) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        if(colIdx >= attRows->at(fid)->wkbFields->size())
+        {
+            std::string message = std::string("Requested WKB column (") + sizet2Str(colIdx) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        attRows->at(fid)->wkbFields->at(colIdx) = value;
+    }
+
     // RFC40
     void KEAAttributeTableInMem::setBoolFields(size_t startfid, size_t len, size_t colIdx, bool *pbBuffer)
     {
@@ -481,6 +552,27 @@ namespace kealib{
             attRows->at(n+startfid)->datetimeFields->at(colIdx) = pBuffer[n];
         }
     }
+
+    void KEAAttributeTableInMem::setWKBFields(size_t startfid, size_t len, size_t colIdx, std::vector<std::vector<uint8_t>* > *pBuffer)
+    {
+        kealib::kea_lock lock(*this->m_mutex); 
+        if((startfid+len) > attRows->size())
+        {
+            std::string message = std::string("Requested feature (") + sizet2Str(startfid+len) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        if(colIdx >= attRows->at(startfid)->wkbFields->size())
+        {
+            std::string message = std::string("Requested WKB column (") + sizet2Str(colIdx) + std::string(") is not within the table.");
+            throw KEAATTException(message);
+        }
+        
+        for( size_t n = 0; n < len; n++)
+        {
+            attRows->at(n+startfid)->wkbFields->at(colIdx).assign(pBuffer->at(n)->begin(), pBuffer->at(n)->end());
+        }
+    }
     
     void KEAAttributeTableInMem::setNeighbours(size_t startfid, size_t len, std::vector<std::vector<size_t>* > *neighbours)
     {
@@ -560,6 +652,15 @@ namespace kealib{
         }
     }
     
+    void KEAAttributeTableInMem::addAttWKBField(KEAATTField field, const std::vector<uint8_t> &val)
+    {
+        kealib::kea_lock lock(*this->m_mutex); 
+        for(auto iterFeat = attRows->begin(); iterFeat != attRows->end(); ++iterFeat)
+        {
+            (*iterFeat)->wkbFields->push_back(val);
+        }
+    }
+    
     void KEAAttributeTableInMem::addRows(size_t numRows)
     {        
         KEAATTFeature *feat = nullptr;
@@ -631,6 +732,12 @@ namespace kealib{
                 datetimeVals = new KEADateTime[pAtt->chunkSize * pAtt->numDateTimeFields];
                 datetimeDataset = keaImg->getDataSet(pAtt->bandPathBase + KEA_ATT_DATETIME_DATA);
             }
+            HighFive::DataSet wkbDataset;
+            std::vector<std::vector<std::vector<uint8_t>* > > wkbVals;
+            if(pAtt->numWKBFields > 0 )
+            {
+                wkbDataset = keaImg->getDataSet(pAtt->bandPathBase + KEA_ATT_WKB_DATA);
+            }
             bool hasNeighbours = false;
             HighFive::DataSet neighboursDataset;
             auto neighboursDatasetName = pAtt->bandPathBase + KEA_ATT_NEIGHBOURS_DATA;
@@ -688,6 +795,16 @@ namespace kealib{
     			        std::vector<size_t> bufSize = {pAtt->chunkSize, pAtt->numDateTimeFields};
                         datetimeDataset.select(startOffset, bufSize).read_raw(datetimeVals);
                     }
+
+                    if(pAtt->numWKBFields > 0)
+                    {
+                        for( size_t colIdx = 0; colIdx < pAtt->numWKBFields; colIdx++)
+                        {
+                            std::vector<std::vector<uint8_t>* > wkbs;
+                            pAtt->readWKBs(wkbDataset, rowOff, pAtt->chunkSize, colIdx, &wkbs);
+                            wkbVals.push_back(wkbs);
+                        }
+                    }
                     
                     // Write data into KEAATTFeatures
                     for(size_t i = 0; i < pAtt->chunkSize; ++i)
@@ -740,6 +857,15 @@ namespace kealib{
                                 feat->datetimeFields->at(j) = datetimeVals[(i*pAtt->numDateTimeFields)+j];
                             }
                         }
+                        
+                        if(pAtt->numWKBFields > 0)
+                        {
+                            feat->wkbFields->reserve(pAtt->numWKBFields);
+                            for(hsize_t j = 0; j < pAtt->numWKBFields; ++j)
+                            {
+                                feat->wkbFields->at(j).assign(wkbVals[j][i]->begin(), wkbVals[j][i]->end());
+                            }
+                        }
 
                         if(hasNeighbours)
                         {
@@ -748,6 +874,7 @@ namespace kealib{
                         
                                                     
                         pAtt->attRows->push_back(feat);
+                        wkbVals.clear();
                     }                        
                 }
             }
@@ -796,6 +923,16 @@ namespace kealib{
 					std::vector<size_t> startOffset = {rowOff, 0};
 					std::vector<size_t> bufSize = {remainRows, pAtt->numDateTimeFields};
                     datetimeDataset.select(startOffset, bufSize).read_raw(datetimeVals);
+                }
+                
+                if(pAtt->numWKBFields > 0)
+                {
+                    for( size_t colIdx = 0; colIdx < pAtt->numWKBFields; colIdx++)
+                    {
+                        std::vector<std::vector<uint8_t>* > wkbs;
+                        pAtt->readWKBs(wkbDataset, rowOff, remainRows, colIdx, &wkbs);
+                        wkbVals.push_back(wkbs);
+                    }
                 }
                 
                 // Write data into KEAATTFeatures
@@ -849,6 +986,15 @@ namespace kealib{
                             feat->datetimeFields->at(j) = datetimeVals[(i*pAtt->numDateTimeFields)+j];
                         }
                     }
+
+                    if(pAtt->numWKBFields > 0)
+                    {
+                        feat->wkbFields->reserve(pAtt->numWKBFields);
+                        for(hsize_t j = 0; j < pAtt->numWKBFields; ++j)
+                        {
+                            feat->wkbFields->at(j).assign(wkbVals[j][i]->begin(), wkbVals[j][i]->end());
+                        }
+                    }
                     
                     if(hasNeighbours)
                     {
@@ -856,6 +1002,7 @@ namespace kealib{
                     }
                     
                     pAtt->attRows->push_back(feat);
+                    wkbVals.clear();
                 }
             }    
 
